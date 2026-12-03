@@ -1,0 +1,90 @@
+import {reservoir,capacity} from './station.js';
+import * as T from 'three';
+import {OrbitControls} from './vendor/OrbitControls.js';
+import {newState,advance,step,speedFromDischarge} from './physics.js';
+import {buildMill} from './scene.js';
+import {SoftwareRenderer} from './software-renderer.js';
+const $=id=>document.getElementById(id);
+function run(){
+  const world=$('world');
+  let renderer;
+  try {renderer=new T.WebGLRenderer({alpha:true,antialias:true,powerPreference:'high-performance'});} catch {renderer=new SoftwareRenderer();}
+  renderer.setPixelRatio(Math.min(devicePixelRatio,1.8));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
+  renderer.setClearColor(0x000000,0);world.appendChild(renderer.domElement);
+  const scene=new T.Scene(),camera=new T.OrthographicCamera(-14,14,10,-10,.1,160);
+  const controls=new OrbitControls(camera,renderer.domElement);
+  controls.enableDamping=true;controls.enablePan=false;controls.minZoom=.7;controls.maxZoom=3.7;controls.minPolarAngle=.18;controls.maxPolarAngle=Math.PI*.477;
+  function home(){camera.position.set(8.2,14.7,24.6);controls.target.set(0,1.8,0);camera.zoom=1;camera.updateProjectionMatrix();controls.update();}
+  home();
+  const sky=new T.HemisphereLight(0xfff6da,0xc0cdd2,2);scene.add(sky);
+  const sun=new T.DirectionalLight(0xffe6c3,2.1);sun.position.set(-11,19,11);sun.castShadow=true;
+  sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-19,right:19,top:19,bottom:-19,far:60});sun.shadow.normalBias=.025;sun.shadow.bias=-.00018;scene.add(sun);
+  const updateScene=buildMill(scene);
+  const flowSlider=$('flow');
+  const initialCurrent=speedFromDischarge(Number(flowSlider.defaultValue));
+  let s=newState(initialCurrent),playing=true,inflow=3,gate=.42,load=.35,brake=0,prev=0,acc=0,uiTime=0;
+  function size(){const w=world.clientWidth,h=world.clientHeight,mobile=w<=600,aspect=w/h;
+    const span=Math.max(mobile?41:43,aspect*(mobile?27:36));
+    const v=span/aspect;camera.left=-span/2;camera.right=span/2;camera.top=v/2;camera.bottom=-v/2;
+    const shift=w>=900?-.072*span:0;
+    camera.left+=shift;camera.right+=shift;
+    const yShift=mobile?(document.querySelector('footer').offsetHeight-145)*v/(2*h):.24;
+    camera.top-=yShift;camera.bottom-=yShift;
+    camera.updateProjectionMatrix();renderer.setSize(w,h);
+  }
+  new ResizeObserver(size).observe(world);size();
+  function knobs(){const q=Number($('flow').value);inflow=q;gate=Number($('gate').value)/100;load=Number($('load').value)/100;
+    $('gateOut').value=Math.round(gate*100)+'%';$('loadOut').value=Math.round(load*100)+'%';brake=Number($('brake').value)/100;
+    $('flowOut').value=q.toFixed(2)+' m³/s';$('brakeOut').value=Math.round(brake*100)+'%';
+    for(const id of ['flow','brake','gate','load']){const el=$(id);el.style.setProperty('--pct',(100*el.value/el.max)+'%');}
+  }
+  for(const id of ['flow','brake','gate','load'])$(id).oninput=knobs;knobs();
+  function icon(el,id){el.querySelector('use').setAttribute('href','#'+id);}
+  function setPlaying(value){playing=value;acc=0;icon($('pauseButton'),playing?'pause':'play');$('status').textContent=playing?'Running':'Paused';
+    const label=(playing?'Pause':'Resume')+' simulation';$('pauseButton').title=label;$('pauseButton').setAttribute('aria-label',label);}
+  $('pauseButton').onclick=()=>setPlaying(!playing);
+  $('resetButton').onclick=()=>{for(const id of ['flow','gate','load'])$(id).value=$(id).defaultValue;setMode('day');$('brake').value='0';knobs();s=newState(initialCurrent);setPlaying(true);home();updateScene(s,gate);};
+  world.onkeydown=e=>{if(e.key===' '){e.preventDefault();setPlaying(!playing);return;}
+    if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','+','=','-'].includes(e.key))return;
+    e.preventDefault();const orbit=new T.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
+    if(e.key==='ArrowLeft')orbit.theta-=.12;if(e.key==='ArrowRight')orbit.theta+=.12;
+    if(e.key==='ArrowUp')orbit.phi-=.1;if(e.key==='ArrowDown')orbit.phi+=.1;orbit.phi=T.MathUtils.clamp(orbit.phi,controls.minPolarAngle,controls.maxPolarAngle);
+    if(['+','=','-'].includes(e.key))camera.zoom=T.MathUtils.clamp(camera.zoom*(e.key==='-'?.9:1.1),controls.minZoom,controls.maxZoom);
+    camera.position.setFromSpherical(orbit).add(controls.target);camera.updateProjectionMatrix();controls.update();};
+  const full=$('full');if(!document.fullscreenEnabled)full.hidden=true;
+  full.onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{full.hidden=true;}};
+  document.onfullscreenchange=()=>full.setAttribute('aria-label',document.fullscreenElement?'Exit fullscreen':'Enter fullscreen');
+  let sound=false,audio,gain;
+  $('soundButton').onclick=async()=>{
+    if(!audio){audio=new AudioContext();const buffer=audio.createBuffer(1,audio.sampleRate*3,audio.sampleRate),data=buffer.getChannelData(0);let smooth=0;
+      for(let i=0;i<data.length;i++){smooth=(smooth+(Math.random()*2-1)*.10)/1.05;data[i]=smooth;}
+      const source=audio.createBufferSource();source.buffer=buffer;source.loop=true;
+      gain=audio.createGain();gain.gain.value=0;source.connect(gain);gain.connect(audio.destination);source.start();}
+    await audio.resume();sound=!sound;icon($('soundButton'),sound?'sound':'mute');$('soundButton').setAttribute('aria-pressed',String(sound));$('soundButton').setAttribute('aria-label',(sound?'Mute':'Enable')+' water sound');};
+  if(matchMedia('(pointer:coarse)').matches)$('zoomHint').textContent='Pinch to zoom';
+  let mode='day';
+  function lighting(night){
+    scene.userData.night=night;document.body.classList.toggle('night',night);
+    sun.intensity=night?.32:2.1;sky.intensity=night?.68:2;
+    sky.color.set(night?0x9cb8ed:0xfff6da);
+  }
+  function setMode(value){mode=value;for(const el of document.querySelectorAll('[data-mode]'))el.setAttribute('aria-pressed',String(el.dataset.mode===mode));
+    lighting(mode==='night'||(mode==='cycle'&&s.time%80>=40));}
+  for(const el of document.querySelectorAll('[data-mode]'))el.onclick=()=>setMode(el.dataset.mode);
+  updateScene(s,gate);
+  function frame(now){const elapsed=prev?Math.min(.12,(now-prev)/1000):0;prev=now;
+    if(playing){acc+=elapsed;while(acc>=step){reservoir(s,inflow,gate,step);advance(s,speedFromDischarge(s.release),brake,step,load);acc-=step;}updateScene(s,gate);}
+    if(now-uiTime>100){
+      if(mode==='cycle')lighting(s.time%80>=40);
+      $('power').textContent=(s.electricalPower/1000).toFixed(2);
+      $('energy').textContent=s.energy.toFixed(3)+' kWh';
+      $('torque').textContent=Math.round(s.generatorTorque)+' N·m';
+      $('homes').textContent=Math.min(4,Math.floor(s.electricalPower/500))+' / 4';
+      $('level').textContent=Math.round(s.volume/capacity*100)+'%';
+      $('outletLabel').textContent=s.spill>.01?'Outflow + spill':'Outflow';
+      $('outlet').textContent=s.release.toFixed(2)+' m³/s';$('current').textContent='Current '+s.current.toFixed(2)+' m/s';$('rpm').textContent=(s.omega*60/(2*Math.PI)).toFixed(1);uiTime=now;
+      if(gain)gain.gain.setTargetAtTime(sound&&playing?Math.min(.55,s.current*.16):0,audio.currentTime,.12);}
+    controls.update();renderer.render(scene,camera);requestAnimationFrame(frame);}
+  requestAnimationFrame(frame);
+}
+try{run();}catch(error){console.error(error);$('notice').hidden=false;$('notice').textContent='The 3D scene needs WebGL 2. Enable hardware acceleration or open this study in a WebGL-enabled browser.';document.querySelectorAll('button,input').forEach(el=>el.disabled=true);}
