@@ -76,10 +76,19 @@ export function buildVillage(scene,shape,beam){
   shape(-.62,1.63,2.32,1.25,.98,.78,'#45736e');
   for(let i=0;i<8;i++)shape(-1.2+i*.16,1.65,2.75,.07,.82,.11,'#73908a');
   shape(.28,1.65,2.37,.47,.82,.63,'#46565b');
+  // Two storage cabinets beside the mill, with vented doors and a shared plinth.
+  const padY=ground(3.1,-1.85);
+  shape(3.1,padY+.10,-1.85,1.65,.20,.97,'#989f97');
+  for(const x of [2.73,3.47]){
+    shape(x,padY+.82,-1.85,.70,1.23,.78,'#568078');
+    shape(x,padY+1.46,-1.85,.74,.08,.82,'#586869');
+    for(let j=0;j<4;j++) shape(x,padY+.52+j*.10,-1.445,.42,.035,.035,'#394e50');
+    shape(x,padY+1.17,-1.445,.29,.11,.035,'#c6cd9f');
+  }
   return (s,opening)=>{
     basin.position.y=6.12+1.31*s.volume/capacity;
     gate.position.y=6.41+opening*.94;
-    const online=Math.min(4,Math.floor(s.electricalPower/500));
+    const online=s.poweredHomes;
     for(const [m,id] of lampGroups)m.visible=id<online;
     return online;
   };

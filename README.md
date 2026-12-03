@@ -28,3 +28,7 @@ A prescribed mountain stream descends past the house and spills over the exposed
 Four cottages and their street lamps share a distribution line from the wheel-driven generator. Each circuit lights at another 500 W of available output. The generator represents an adjustable resistive load with 85% shaft-to-electric efficiency. The station integrates electrical power over simulation time to report kWh.
 
 The spring feeds a finite reservoir. Gate discharge depends on opening and water level. Any overflow joins the millrace, and the current responds progressively to the combined release. Day, Night and Cycle control scene lighting. The automatic cycle spends 40 simulation seconds in each lighting state.
+
+## Battery storage
+
+The four cottage circuits have a combined 2 kW demand. After supplying them, the generator sends surplus electricity to a 5 kWh battery. The battery automatically covers a shortfall, including when the generator disconnects. Charging and discharging are each 95% efficient. A dump load absorbs surplus when the battery is full. The battery starts empty on reset and advances only during simulation time. The generated-energy total records generator output independently of battery storage.

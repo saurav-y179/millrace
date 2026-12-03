@@ -1,3 +1,5 @@
+import {distributePower} from './battery.js';
+
 // SI units. The mountain spring feeds an open millrace. At the wheel the
 // reference wetted cross-section is 0.60 m², carrying 0.96 m³/s at 1.6 m/s.
 export const referenceDischarge = .96;
@@ -11,7 +13,7 @@ export const radius = 2.05, hubY = 1.99, waterY = 0.38, blades = 16;
 export const step = 1 / 120;
 const inertia = 660, density = 1000, dragCoefficient = 1.25;
 export function newState(flow = 1.6) {
-  return { volume:72, release:3, spill:0, electricalPower:0, energy:0, generatorTorque:0, angle: 0, omega: 0, current: flow, time: 0, distance: 0, torque: 0 };
+  return { storedEnergy:0, batteryPower:0, dumpPower:0, poweredHomes:0, volume:72, release:3, spill:0, electricalPower:0, energy:0, generatorTorque:0, angle: 0, omega: 0, current: flow, time: 0, distance: 0, torque: 0 };
 }
 export function advance(s, target, brake, dt = step, load = 0) {
   s.current += (target - s.current) * -Math.expm1(-dt / 1.3);
@@ -37,6 +39,7 @@ export function advance(s, target, brake, dt = step, load = 0) {
   // Dry friction may hold a stationary shaft but cannot reverse it.
   w = Math.sign(w) * Math.max(0, Math.abs(w) - brakeTorque * dt / inertia);
   s.electricalPower = Math.max(0,.85*s.generatorTorque*(s.omega+w)/2);
+  distributePower(s,dt);
   s.energy += s.electricalPower*dt/3600000;
   s.omega = w;
   s.angle = (s.angle + w * dt) % (Math.PI * 2);

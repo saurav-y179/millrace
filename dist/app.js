@@ -1,3 +1,4 @@
+import {batteryCapacity} from './battery.js';
 import {reservoir,capacity} from './station.js';
 import * as T from 'three';
 import {OrbitControls} from './vendor/OrbitControls.js';
@@ -79,7 +80,13 @@ function run(){
       $('power').textContent=(s.electricalPower/1000).toFixed(2);
       $('energy').textContent=s.energy.toFixed(3)+' kWh';
       $('torque').textContent=Math.round(s.generatorTorque)+' N·m';
-      $('homes').textContent=Math.min(4,Math.floor(s.electricalPower/500))+' / 4';
+      $('homes').textContent=s.poweredHomes+' / 4';
+      $('batteryEnergy').textContent=s.storedEnergy.toFixed(3)+' / '+batteryCapacity+' kWh';
+      $('batteryLevel').value=s.storedEnergy;
+      const batteryMode=s.batteryPower>0.5?'Charging':s.batteryPower<-.5?'Supplying homes':s.storedEnergy>=batteryCapacity?'Full':'Standby';
+      $('batteryFlow').textContent=batteryMode+(Math.abs(s.batteryPower)>.5?' · '+(Math.abs(s.batteryPower)/1000).toFixed(2)+' kW':'');
+      $('overflow').hidden=s.dumpPower<1;
+      $('overflow').textContent='Dump load · '+(s.dumpPower/1000).toFixed(2)+' kW';
       $('level').textContent=Math.round(s.volume/capacity*100)+'%';
       $('outletLabel').textContent=s.spill>.01?'Outflow + spill':'Outflow';
       $('outlet').textContent=s.release.toFixed(2)+' m³/s';$('current').textContent='Current '+s.current.toFixed(2)+' m/s';$('rpm').textContent=(s.omega*60/(2*Math.PI)).toFixed(1);uiTime=now;
