@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {count,cell,half,ground,reach} from './watershed.js';
+import {count,cell,half,ground,reach,lakeRadius,canalDistance,inPaddy} from './watershed.js';
 export function buildTerrain(scene,shape,rand){
   const heights=Array.from({length:count},(_,i)=>Array.from({length:count},(_,j)=>ground((i+.5)*cell-half,(j+.5)*cell-half)));
   const positions=[],colors=[],indices=[],c=new T.Color(),pick=a=>a[Math.floor(rand()*a.length)];
@@ -19,11 +19,13 @@ export function buildTerrain(scene,shape,rand){
       [j<count-1?heights[i][j+1]:-1.28,[X,Z],[x,Z]]
     ];
     const steep=sides.some(([v])=>v>-.8&&y-v>.70);
-    const gravel=r.dist<r.width+.22;
+    const farm=inPaddy(mx,mz),shore=mx>8&&mz>12&&lakeRadius(mx,mz)<1.14;
+    const canal=mx>15&&mz>4&&canalDistance(mx,mz)<.53;
+    const gravel=r.dist<r.width+.22||shore||canal;
     const snow=y>8.3+.35*Math.sin(mx*.65+mz*1.3);
     const rocky=(steep&&y>3.2)||y>6.3+.6*Math.sin(mx*.71+mz);
     const patch=Math.sin(mx*.65+Math.cos(mz*.6))+Math.cos(mz*.8+mx*.2);
-    const top=snow?pick(high):gravel?pick(['#a6b099','#b8b99b','#9eaa99']):rocky?pick(rock):greens[Math.max(0,Math.min(5,Math.floor((patch+2)*1.12+rand())))];
+    const top=farm?pick(['#76503a','#815942','#8f6548']):shore?pick(['#b7aa78','#c6b783','#aca477']):snow?pick(high):gravel?pick(['#a6b099','#b8b99b','#9eaa99']):rocky?pick(rock):greens[Math.max(0,Math.min(5,Math.floor((patch+2)*1.12+rand())))];
     face([[x,y,z],[x,y,Z],[X,y,Z],[X,y,z]],top);
     for(const [bottom,a,b] of sides){
       if(bottom>=y)continue;
@@ -35,7 +37,7 @@ export function buildTerrain(scene,shape,rand){
         if(mid>bottom)layer(mid,bottom,y>2.2?pick(rock):pick(['#957553','#a78a63','#94775b','#a78961']));
       }
     }
-    if(!rocky&&!snow&&!gravel&&r.dist>r.width+.4&&rand()<.23&&!(Math.abs(mx+.65)<2.6&&Math.abs(mz)<2.2)){
+    if(!farm&&!rocky&&!snow&&!gravel&&r.dist>r.width+.4&&rand()<(i>96||j>96?.065:.20)&&!(Math.abs(mx+.65)<2.6&&Math.abs(mz)<2.2)){
       for(let k=0;k<2;k++){const h=.08+rand()*.16;shape(mx+(rand()-.5)*.22,y+h/2,mz+(rand()-.5)*.22,.043,h,.048,pick(['#71a13e','#86af43','#b6c944']));}
       if(rand()<.17){const h=.18+rand()*.09;shape(mx,y+h/2,mz,.038,h,.043,'#628c40');shape(mx,y+h,mz,.11,.077,.096,pick(['#ffbd4b','#f08777','#fff4be','#a68dd5']));}
     }

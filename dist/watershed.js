@@ -1,4 +1,4 @@
-// Cross-sections from the spring to the lip. Each row gives x, z, water elevation
+// Cross-sections from the headwaters to the lake. Each row gives x, z, water elevation
 // and half-width in metres. Short, steep reaches define the two rock ledges.
 export const sections=[
   [-11.6,-7.1,6.29,.48],[-10.8,-6.8,6.24,.48],[-9.9,-6.2,6.21,.48],[-9.1,-5.5,6.19,.48],[-8.6,-4.8,6.15,.46],[-8.35,-4.05,6.1,.62],[-8.02,-3.40,6.02,.70],
@@ -9,15 +9,28 @@ export const sections=[
   [-1.88,3.96,.39,1.10],[-.63,3.96,.38,1.08],[.65,3.96,.37,1.10],
   [1.91,4.13,.34,1.20],[3.07,4.63,.31,1.37],[3.97,5.42,.27,1.47],
   [4.45,6.42,.23,1.41],[4.60,7.51,.19,1.29],[4.44,8.48,.16,1.21],
-  [4.09,9.54,.13,1.12],[3.88,10.55,.10,1.06],[3.86,11.49,.09,1.03],[3.55,13.1,.08,1.0],[3.44,15.30,.07,1.03]
+  [4.09,9.54,.13,1.12],[3.88,10.55,.10,1.06],[3.86,11.49,.09,1.03],[3.62,12.9,.08,1.03],
+  [3.72,14.3,.07,1.06],[4.22,15.5,.06,1.12],[5.25,16.65,.045,1.18],
+  [6.62,17.44,.035,1.24],[8.22,17.93,.025,1.34],[10.1,18.21,.016,1.45],[12.25,18.32,.01,1.54]
 ];
-export const half=15.264, count=96, cell=half*2/count;
-const points=[...sections];
-// The falling nappe leaves the lip horizontally; gravity curves it downward.
-for(let i=1;i<=22;i++){
-  const t=i/22;
-  points.push([3.44,15.30+1.20*t,.07-5.4*t*t,1.03*(1-.36*t)]);
+export const half=15.264, cell=2*half/96, count=124;
+export const lake={x:15.2,z:18.4,rx:5.65,rz:4.15,y:0};
+export function lakeRadius(x,z){
+  const dx=(x-lake.x)/lake.rx,dz=(z-lake.z)/lake.rz,a=Math.atan2(dz,dx);
+  return Math.hypot(dx,dz)/(1+.065*Math.sin(3*a)+.042*Math.cos(5*a));
 }
+export const canal=[[18.1,16.35],[19.45,14.75],[19.45,13.4],[20.6,12.25],[20.6,10.6]];
+export function canalDistance(x,z){
+  let best=Infinity;
+  for(let i=1;i<canal.length;i++){
+    const [a,b]=canal[i-1],[c,d]=canal[i],dx=c-a,dz=d-b;
+    const t=Math.max(0,Math.min(1,((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz)));
+    best=Math.min(best,Math.hypot(x-a-t*dx,z-b-t*dz));
+  }
+  return best;
+}
+export function inPaddy(x,z){return x>=16.25&&x<=23.05&&z>=5.3&&z<=10.9;}
+const points=sections;
 const segments=[],distance=[0];
 for(let i=0;i<points.length-1;i++){
   const [x,z,y,w]=points[i],[X,Z,Y,W]=points[i+1],dx=X-x,dz=Z-z,dy=Y-y;
@@ -26,6 +39,7 @@ for(let i=0;i<points.length-1;i++){
   distance.push(distance[i]+length);
 }
 export const streamLength=distance.at(-1);
+export const wheelFraction=distance[20]/streamLength;
 export function sampleStream(d,side=0){
   d=Math.max(0,Math.min(d,streamLength));let lo=0,hi=segments.length;
   while(hi-lo>1){const k=(lo+hi)>>1;if(distance[k]<=d)lo=k;else hi=k;}
@@ -38,7 +52,7 @@ export function sampleStream(d,side=0){
   };
   const a=normal(lo),b=normal(lo+1);
   return {x:s.x+s.dx*t+offset*(a[0]+(b[0]-a[0])*t),z:s.z+s.dz*t+offset*(a[1]+(b[1]-a[1])*t),
-    y:s.y+s.dy*t,slope:s.dy/s.run,fall:lo>=sections.length-1};
+    y:s.y+s.dy*t,slope:s.dy/s.run};
 }
 export function reach(x,z){
   let best=Infinity,res;
@@ -61,8 +75,26 @@ export function ground(x,z){
   const shoulder=Math.max(0,1-Math.max(0,r.dist-r.width-.8)/1.6);
   const bankTop=natural+Math.max(0,r.y+.37-natural)*shoulder;
   const land=bed+(bankTop-bed)*bank;
+  // Cut a separate spring run diagonally from a rock opening to the millrace.
+  const sx=-12.72,sz=-5.53,dx=1.24,dz=-1.40;
+  const t=Math.max(0,Math.min(1,((x-sx)*dx+(z-sz)*dz)/(dx*dx+dz*dz)));
+  const springDistance=Math.hypot(x-sx-t*dx,z-sz-t*dz);
+  if(springDistance<.49)return 6.04+.72*(1-t);
   const basin=Math.max(Math.abs((x+12.45)/1.83),Math.abs((z+8.80)/1.7));
   if(basin<1)return 5.94;
   if(basin<1.35 && !(r.dist<r.width+.12))return Math.round((7.75+(land-7.75)*((basin-1)/.35))/.2)*.2;
-  return Math.round(land/.20)*.20;
+  let carved=land;
+  if(x>8 && z>12){
+    const shore=lakeRadius(x,z);
+    carved=Math.min(carved,-.78+Math.max(0,shore-.78)*4.15);
+  }
+  if(x>15 && z>4){
+    const channel=canalDistance(x,z);
+    // A low earthen berm leaves the narrow irrigation run visible from the mill.
+    carved=Math.min(carved,-.36+Math.max(0,channel-.27)*3.1,.2+Math.max(0,channel-.6)*.62);
+    const border=Math.max(16.25-x,x-23.05,5.3-z,z-10.9);
+    if(border>=0)carved=Math.min(carved,.38+border*.65);
+    if(inPaddy(x,z)) carved=Math.min(carved,x>=19.65?-.14:.14);
+  }
+  return Math.round(carved/.20)*.20;
 }

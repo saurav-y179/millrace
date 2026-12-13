@@ -1,3 +1,4 @@
+import {buildLowlands} from './lowlands.js';
 import {buildVillage} from './village.js';
 import * as T from 'three';
 import {ground,sampleStream,streamLength} from './watershed.js';
@@ -164,6 +165,7 @@ export function buildMill(scene) {
       shape(x+Math.cos(a)*r,y+h*(.62+rand()*.29)-r*.18,z+Math.sin(a)*r,s,s*(.65+rand()*.5),s,pick(['#b7ad56','#9da44c','#c5b452','#a7a848','#b2b054']));
     }
   }
+  for(const [x,z,h] of [[-10.5,19,3.1],[-8.6,20.4,2.35],[-11.9,20,2.5],[-7.8,18,1.9],[7.1,21.1,2.2],[22.2,19.5,2.3],[16.4,-7.5,2.8],[18,-8.8,3.1]])birch(x,z,h);
   birch(5.3,-7.2,3.35);birch(-5.27,8.28,2.8);birch(10,4.8,2.65);
   // Rounded stones and reed clumps accent the wetter meadow banks.
   for(let i=0;i<99;i++){
@@ -173,14 +175,20 @@ export function buildMill(scene) {
     shape(p.x,y+size*.16,p.z,size,size*.52,size*.82,pick(stone),0,rand());
     if(d>8&&rand()<.65)for(let j=0;j<3;j++){const h=.22+rand()*.35;shape(p.x+rand()*.19,y+h/2,p.z+rand()*.18,.047,h,.045,pick(['#719141','#9caf45','#7e9c49']),0,0,(rand()-.5)*.21);}
   }
+  const walkers=[];
   function cow(x,z,yaw,scale,hide,patch){
     const herd=new T.Group();herd.position.set(x,ground(x,z)+.018,z);herd.rotation.y=yaw;herd.scale.setScalar(scale);scene.add(herd);
+    herd.userData.moving=true;
+    const legs=[];walkers.push({herd,legs,x,z,yaw});
     const part=(x,y,z,w,h,d,c,tilt=0)=>shape(x,y,z,w,h,d,c,0,0,tilt,herd);
     part(0,.81,0,1.37,.67,.57,hide);part(-.39,.81,0,.43,.68,.59,patch);
     for(const side of [-1,1]){
       part(.24,.91,.288*side,.37,.37,.035,patch);part(.42,1.02,.29*side,.20,.16,.035,patch);
       for(const lx of [-.48,.46]){
-        part(lx,.31,side*.207,.14,.57,.15,hide);part(lx,.073,side*.207,.17,.145,.17,'#484942');
+        const leg=new T.Group();leg.position.set(lx,.59,side*.207);leg.userData.moving=true;herd.add(leg);
+        legs.push({leg,sign:Math.sign(lx)*side});
+        shape(0,-.28,0,.14,.57,.15,hide,0,0,0,leg);
+        shape(0,-.517,0,.17,.145,.17,'#484942',0,0,0,leg);
       }
     }
     part(.69,.91,0,.40,.50,.40,hide,-.2);part(.92,.95,0,.42,.42,.38,patch);
@@ -211,6 +219,7 @@ export function buildMill(scene) {
     shape(x,1.43,z,.48,.68,.48,'#a4774d',0,0,0,scene,cylinder);
     for(const y of [1.22,1.64])shape(x,y,z,.50,.06,.50,'#5f6357',0,0,0,scene,cylinder);
   }
+  const updateLowlands=buildLowlands(scene,shape,beam,rand);
   const updateVillage=buildVillage(scene,shape,beam);
   for(const [parent,map] of buckets)for(const [geo,all] of map){
     for(const metallic of [false,true]){
@@ -221,11 +230,19 @@ export function buildMill(scene) {
     m.castShadow=true;m.receiveShadow=true;parent.add(m);
     }
   }
-  shadow(0,-5.72,.2,31,30,.48);
+  shadow(4.4,-5.72,4.4,43,43,.48);
   const smoke=new T.InstancedMesh(box,new T.MeshBasicMaterial({color:'#edf1e8',transparent:true,opacity:.46,depthWrite:false}),7);
   smoke.frustumCulled=false;smoke.userData.moving=true;scene.add(smoke);
   return function renderState(s,gate=.42) {
     updateVillage(s,gate);
+    updateLowlands(s.time);
+    walkers.forEach(({herd,legs,x,z,yaw},i)=>{
+      const speed=.16+i*.028,t=s.time*speed+yaw;
+      const px=x+.64*Math.cos(t),pz=z+.48*Math.sin(t);
+      herd.position.set(px,ground(px,pz)+.025,pz);
+      herd.rotation.y=-Math.atan2(.48*Math.cos(t),-.64*Math.sin(t));
+      for(const {leg,sign} of legs)leg.rotation.z=sign*.15*Math.sin(s.time*2.4+yaw);
+    });
     wheel.rotation.z=s.angle;
     updateRiver(s);
     for(let i=0;i<smoke.count;i++){

@@ -19,7 +19,7 @@ test('partial brake reduces speed at the same flow',()=>{
   assert.ok(loaded.omega>0&&loaded.omega<free.omega);
 });
 test('full brake holds at maximum flow and any blade phase',()=>{
-  const speed=speedFromDischarge(8);
+  const speed=speedFromDischarge(16);
   for(let i=0;i<128;i++){
     const s=newState(speed);s.angle=i*Math.PI/1024;
     run(s,speed,1,.2);assert.equal(s.omega,0);
@@ -28,9 +28,9 @@ test('full brake holds at maximum flow and any blade phase',()=>{
 });
 
 import {speedFromDischarge,wettedWidthScale} from '../dist/physics.js';
-import {sections,ground,half,sampleStream,streamLength} from '../dist/watershed.js';
+import {sections,ground,half,sampleStream,streamLength,lakeRadius,canal,lake,inPaddy} from '../dist/watershed.js';
 test('source discharge satisfies Q = wetted area × velocity at the wheel',()=>{
-  for(const q of [0,.02,.48,.96,1.6,2,3,5,8]){
+  for(const q of [0,.02,.48,.96,1.6,2,3,5,8,12,16]){
     const v=speedFromDischarge(q);
     assert.ok(Math.abs(v*.60*wettedWidthScale(v)-q)<1e-9);
   }
@@ -38,12 +38,12 @@ test('source discharge satisfies Q = wetted area × velocity at the wheel',()=>{
   const high=run(newState(),speedFromDischarge(2),0,45);
   assert.ok(high.current>low.current && high.omega>low.omega);
 });
-test('the channel descends from the spring, intersects the paddles and exits the slab',()=>{
+test('the channel descends from the spring, intersects the paddles and bends into the lake on the extension',()=>{
   let previous=Infinity;
   for(const [x,z,y] of sections){assert.ok(y<=previous);assert.ok(ground(x,z)<y);previous=y;}
   for(let d=0;d<streamLength;d+=.03){const p=sampleStream(d);if(p.z<half)assert.ok(ground(p.x,p.z)<p.y);}
   assert.ok(sections.some(([x,z,y])=>x===-.63 && z===3.96 && y===.38));
-  const end=sampleStream(streamLength);assert.ok(end.z>half && end.y<-5);
+  const end=sampleStream(streamLength);assert.ok(end.z>half && end.x>10 && lakeRadius(end.x,end.z)<.7 && Math.abs(end.y-lake.y)<.05);
 });
 
 test('higher spring settings increase travel speed and wheel RPM through the full range',()=>{
@@ -54,5 +54,16 @@ test('higher spring settings increase travel speed and wheel RPM through the ful
     assert.ok(speed>lastSpeed && rpm>lastRPM && Number.isFinite(rpm));
     assert.ok(Math.abs(s.distance/45-speed)<1e-8);
     lastSpeed=speed;lastRPM=rpm;
+  }
+});
+
+test('lake connects to a continuously submerged irrigation channel and rice plot',()=>{
+  assert.ok(lakeRadius(...canal[0])<1);
+  assert.ok(inPaddy(...canal.at(-1)));
+  for(let i=1;i<canal.length;i++){
+    for(let k=0;k<=20;k++){
+      const t=k/20,[x,z]=canal[i-1],[X,Z]=canal[i];
+      assert.ok(ground(x+(X-x)*t,z+(Z-z)*t)<lake.y);
+    }
   }
 });

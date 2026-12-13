@@ -1,5 +1,5 @@
-import {batteryCapacity} from './battery.js';
-import {reservoir,capacity} from './station.js';
+import {batteryCapacity,saleRate} from './battery.js';
+import {routeWater,capacity} from './station.js';
 import * as T from 'three';
 import {OrbitControls} from './vendor/OrbitControls.js';
 import {newState,advance,step,speedFromDischarge} from './physics.js';
@@ -14,22 +14,22 @@ function run(){
   renderer.setClearColor(0x000000,0);world.appendChild(renderer.domElement);
   const scene=new T.Scene(),camera=new T.OrthographicCamera(-14,14,10,-10,.1,160);
   const controls=new OrbitControls(camera,renderer.domElement);
-  controls.enableDamping=true;controls.enablePan=false;controls.minZoom=.7;controls.maxZoom=3.7;controls.minPolarAngle=.18;controls.maxPolarAngle=Math.PI*.477;
-  function home(){camera.position.set(8.2,14.7,24.6);controls.target.set(0,1.8,0);camera.zoom=1;camera.updateProjectionMatrix();controls.update();}
+  controls.enableDamping=true;controls.enablePan=true;controls.zoomToCursor=true;controls.minZoom=.7;controls.maxZoom=3.7;controls.minPolarAngle=.18;controls.maxPolarAngle=Math.PI*.477;
+  function home(){camera.position.set(14.3,23.4,38.6);controls.target.set(4.4,1.7,4.4);camera.zoom=1;camera.updateProjectionMatrix();controls.update();}
   home();
   const sky=new T.HemisphereLight(0xfff6da,0xc0cdd2,2);scene.add(sky);
   const sun=new T.DirectionalLight(0xffe6c3,2.1);sun.position.set(-11,19,11);sun.castShadow=true;
-  sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-19,right:19,top:19,bottom:-19,far:60});sun.shadow.normalBias=.025;sun.shadow.bias=-.00018;scene.add(sun);
+  sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-31,right:36,top:31,bottom:-31,far:75});sun.shadow.normalBias=.025;sun.shadow.bias=-.00018;scene.add(sun);
   const updateScene=buildMill(scene);
   const flowSlider=$('flow');
   const initialCurrent=speedFromDischarge(Number(flowSlider.defaultValue));
-  let s=newState(initialCurrent),playing=true,inflow=3,gate=.42,load=.35,brake=0,prev=0,acc=0,uiTime=0;
+  let s=newState(initialCurrent),playing=true,inflow=3,gate=0,load=.35,brake=0,prev=0,acc=0,uiTime=0;
   function size(){const w=world.clientWidth,h=world.clientHeight,mobile=w<=600,aspect=w/h;
-    const span=Math.max(mobile?41:43,aspect*(mobile?27:36));
+    const span=Math.max(mobile?53:58,aspect*(mobile?33:41));
     const v=span/aspect;camera.left=-span/2;camera.right=span/2;camera.top=v/2;camera.bottom=-v/2;
-    const shift=w>=900?-.072*span:0;
+    const shift=w>=900?-.042*span:0;
     camera.left+=shift;camera.right+=shift;
-    const yShift=mobile?(document.querySelector('footer').offsetHeight-145)*v/(2*h):.24;
+    const yShift=mobile?-Math.min(5,v*.06):.60;
     camera.top-=yShift;camera.bottom-=yShift;
     camera.updateProjectionMatrix();renderer.setSize(w,h);
   }
@@ -37,14 +37,15 @@ function run(){
   function knobs(){const q=Number($('flow').value);inflow=q;gate=Number($('gate').value)/100;load=Number($('load').value)/100;
     $('gateOut').value=Math.round(gate*100)+'%';$('loadOut').value=Math.round(load*100)+'%';brake=Number($('brake').value)/100;
     $('flowOut').value=q.toFixed(2)+' m³/s';$('brakeOut').value=Math.round(brake*100)+'%';
-    for(const id of ['flow','brake','gate','load']){const el=$(id);el.style.setProperty('--pct',(100*el.value/el.max)+'%');}
+    
   }
   for(const id of ['flow','brake','gate','load'])$(id).oninput=knobs;knobs();
   function icon(el,id){el.querySelector('use').setAttribute('href','#'+id);}
   function setPlaying(value){playing=value;acc=0;icon($('pauseButton'),playing?'pause':'play');$('status').textContent=playing?'Running':'Paused';
     const label=(playing?'Pause':'Resume')+' simulation';$('pauseButton').title=label;$('pauseButton').setAttribute('aria-label',label);}
   $('pauseButton').onclick=()=>setPlaying(!playing);
-  $('resetButton').onclick=()=>{for(const id of ['flow','gate','load'])$(id).value=$(id).defaultValue;setMode('day');$('brake').value='0';knobs();s=newState(initialCurrent);setPlaying(true);home();updateScene(s,gate);};
+  $('resetButton').onclick=()=>{for(const id of ['flow','gate','load'])$(id).value=$(id).defaultValue;setMode('day');$('brake').value='0';knobs();s=newState(initialCurrent);$('grid').checked=true;setPlaying(true);home();updateScene(s,gate);};
+  $('grid').onchange=()=>{s.gridConnected=$('grid').checked;};
   world.onkeydown=e=>{if(e.key===' '){e.preventDefault();setPlaying(!playing);return;}
     if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','+','=','-'].includes(e.key))return;
     e.preventDefault();const orbit=new T.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
@@ -74,7 +75,7 @@ function run(){
   for(const el of document.querySelectorAll('[data-mode]'))el.onclick=()=>setMode(el.dataset.mode);
   updateScene(s,gate);
   function frame(now){const elapsed=prev?Math.min(.12,(now-prev)/1000):0;prev=now;
-    if(playing){acc+=elapsed;while(acc>=step){reservoir(s,inflow,gate,step);advance(s,speedFromDischarge(s.release),brake,step,load);acc-=step;}updateScene(s,gate);}
+    if(playing){acc+=elapsed;while(acc>=step){routeWater(s,inflow,gate,step);advance(s,speedFromDischarge(s.wheelFlow),brake,step,load);acc-=step;}updateScene(s,gate);}
     if(now-uiTime>100){
       if(mode==='cycle')lighting(s.time%80>=40);
       $('power').textContent=(s.electricalPower/1000).toFixed(2);
@@ -88,8 +89,12 @@ function run(){
       $('overflow').hidden=s.dumpPower<1;
       $('overflow').textContent='Dump load · '+(s.dumpPower/1000).toFixed(2)+' kW';
       $('level').textContent=Math.round(s.volume/capacity*100)+'%';
-      $('outletLabel').textContent=s.spill>.01?'Outflow + spill':'Outflow';
-      $('outlet').textContent=s.release.toFixed(2)+' m³/s';$('current').textContent='Current '+s.current.toFixed(2)+' m/s';$('rpm').textContent=(s.omega*60/(2*Math.PI)).toFixed(1);uiTime=now;
+      $('springRead').textContent=inflow.toFixed(2)+' m³/s';
+      $('gateRead').textContent=s.release.toFixed(2)+' m³/s';
+      $('exportPower').textContent=s.gridConnected?(s.exportPower/1000).toFixed(2)+' kW':'Disconnected';
+      $('sold').textContent=s.exportedEnergy.toFixed(3)+' kWh';
+      $('earned').textContent='₹'+(s.exportedEnergy*saleRate).toFixed(2);
+      $('outlet').textContent=s.wheelFlow.toFixed(2)+' m³/s';$('current').textContent=s.current.toFixed(2)+' m/s';$('rpm').textContent=(s.omega*60/(2*Math.PI)).toFixed(1);uiTime=now;
       if(gain)gain.gain.setTargetAtTime(sound&&playing?Math.min(.55,s.current*.16):0,audio.currentTime,.12);}
     controls.update();renderer.render(scene,camera);requestAnimationFrame(frame);}
   requestAnimationFrame(frame);

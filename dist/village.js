@@ -85,7 +85,23 @@ export function buildVillage(scene,shape,beam){
     for(let j=0;j<4;j++) shape(x,padY+.52+j*.10,-1.445,.42,.035,.035,'#394e50');
     shape(x,padY+1.17,-1.445,.29,.11,.035,'#c6cd9f');
   }
+  // Spring and sluice meet outside the reservoir wall.
+  const spring=new T.Group();spring.position.set(-12.72,6.90,-5.53);
+  spring.rotation.y=Math.atan2(1.40,1.24);spring.userData.moving=true;scene.add(spring);
+  for(let i=0;i<11;i++){
+    shape((i+.5)*.17,-i*.059,0,.18,.075,.56,i%4?'#56bdc3':'#8ddace',0,0,-.32,spring);
+  }
+  for(const [x,y,z,w,h,d] of [[-12.97,6.96,-5.52,.4,.7,.7],[-12.72,7.21,-5.48,.63,.23,.78],[-12.65,6.94,-5.23,.49,.52,.28]]){
+    shape(x,y,z,w,h,d,'#85918c');
+  }
+  const outlet=new T.Mesh(cube,new T.MeshStandardMaterial({color:'#77d4d6'}));
+  outlet.userData.moving=true;scene.add(outlet);
   return (s,opening)=>{
+    const springFlow=Math.max(0,s.sourceFlow-s.release);
+    spring.scale.z=Math.min(1.35,Math.sqrt(springFlow/3));
+    const height=Math.max(.05,1.31*s.volume/capacity-.16);
+    outlet.position.set(-11.46,6.27+height/2,-6.94);
+    outlet.scale.set(Math.min(.92,s.release*.26),height,.17);outlet.visible=s.release>.005;
     basin.position.y=6.12+1.31*s.volume/capacity;
     gate.position.y=6.41+opening*.94;
     const online=s.poweredHomes;

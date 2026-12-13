@@ -18,3 +18,12 @@ test('a full battery diverts surplus, and an empty battery cannot supply homes',
   s.storedEnergy=0;s.electricalPower=1200;distributePower(s,1);
   close(s.storedEnergy,0);assert.equal(s.poweredHomes,2);close(s.batteryPower,0);
 });
+
+test('metered exports complement charging and stop when disconnected',()=>{
+  const s={electricalPower:17000,storedEnergy:0,gridConnected:true};
+  distributePower(s,360);close(s.batteryPower,5000);close(s.exportPower,10000);
+  close(s.exportedEnergy,1);close(s.storedEnergy,.475);close(s.dumpPower,0);
+  s.storedEnergy=5;distributePower(s,360);close(s.exportPower,15000);close(s.exportedEnergy,2.5);
+  s.gridConnected=false;distributePower(s,360);close(s.exportPower,0);close(s.dumpPower,15000);close(s.exportedEnergy,2.5);
+  s.gridConnected=true;s.electricalPower=0;distributePower(s,360);close(s.exportPower,0);close(s.batteryPower,-2000);
+});
