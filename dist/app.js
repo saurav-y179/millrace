@@ -10,7 +10,7 @@ function run(){
   const world=$('world');
   let renderer;
   try {renderer=new T.WebGLRenderer({alpha:true,antialias:true,powerPreference:'high-performance'});} catch {renderer=new SoftwareRenderer();}
-  renderer.setPixelRatio(Math.min(devicePixelRatio,1.8));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
+  renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
   renderer.setClearColor(0x000000,0);world.appendChild(renderer.domElement);
   const scene=new T.Scene(),camera=new T.OrthographicCamera(-14,14,10,-10,.1,160);
   const controls=new OrbitControls(camera,renderer.domElement);
@@ -41,7 +41,7 @@ function run(){
   }
   for(const id of ['flow','brake','gate','load'])$(id).oninput=knobs;knobs();
   function icon(el,id){el.querySelector('use').setAttribute('href','#'+id);}
-  function setPlaying(value){playing=value;acc=0;icon($('pauseButton'),playing?'pause':'play');$('status').textContent=playing?'Running':'Paused';
+  function setPlaying(value){playing=value;acc=0;prev=0;icon($('pauseButton'),playing?'pause':'play');$('status').textContent=playing?'Running':'Paused';
     const label=(playing?'Pause':'Resume')+' simulation';$('pauseButton').title=label;$('pauseButton').setAttribute('aria-label',label);}
   $('pauseButton').onclick=()=>setPlaying(!playing);
   $('resetButton').onclick=()=>{for(const id of ['flow','gate','load'])$(id).value=$(id).defaultValue;setMode('day');$('brake').value='0';knobs();s=newState(initialCurrent);$('grid').checked=true;setPlaying(true);home();updateScene(s,gate);};
@@ -74,7 +74,20 @@ function run(){
     lighting(mode==='night'||(mode==='cycle'&&s.time%80>=40));}
   for(const el of document.querySelectorAll('[data-mode]'))el.onclick=()=>setMode(el.dataset.mode);
   updateScene(s,gate);
-  function frame(now){const elapsed=prev?Math.min(.12,(now-prev)/1000):0;prev=now;
+  // Retain 120 Hz physics on slow displays. Exclude time spent in a background tab.
+  document.addEventListener('visibilitychange',()=>{prev=0;});
+  let slowFrames=0;
+  function frame(now){
+    const elapsed=prev?Math.min(2,(now-prev)/1000):0;
+    prev=now;
+    if(renderer.isWebGLRenderer && slowFrames<5){
+      slowFrames=elapsed>.18?slowFrames+1:0;
+      if(slowFrames===5){
+        renderer.setPixelRatio(.85);
+        renderer.shadowMap.enabled=false;
+        size();
+      }
+    }
     if(playing){acc+=elapsed;while(acc>=step){routeWater(s,inflow,gate,step);advance(s,speedFromDischarge(s.wheelFlow),brake,step,load);acc-=step;}updateScene(s,gate);}
     if(now-uiTime>100){
       if(mode==='cycle')lighting(s.time%80>=40);
